@@ -5,6 +5,7 @@ export type MappingSocketKind = "Source" | "Target"
 export enum SocketType {
     Attribute,
     Class,
+    InstanceStream,
     Relation,
     Schema
 }

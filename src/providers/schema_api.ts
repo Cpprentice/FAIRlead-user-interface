@@ -134,6 +134,54 @@ export class SchemaSlotProvider implements ExtendedSelectionProvider<SlotDefinit
     }
 }
 
+export class SchemaAttributeProvider implements ExtendedSelectionProvider<SlotDefinitionView> {
+    schemaApi: SchemaApi;
+
+    constructor(public schemaId: string, public classId: string) {
+        this.schemaApi = new SchemaApi();
+    }
+
+    async fetchSelectionOptions() {
+        let slots = await (await this.schemaApi.getAttributesBySchemaAndClassRaw({schemaId: this.schemaId, classId: this.classId, ...entityGenerationSettings})).value();
+        return slots.map(slot => {
+            return {
+                title: slot.name,
+                value: slot,
+                props: {}
+            }
+        })
+    }
+
+    async fetchSelectionTitles() {
+        let slots = await (await this.schemaApi.getAttributesBySchemaAndClassRaw({schemaId: this.schemaId, classId: this.classId, ...entityGenerationSettings})).value();
+        return slots.map(slot => slot.name)
+    }
+}
+
+export class SchemaRelationProvider implements ExtendedSelectionProvider<SlotDefinitionView> {
+    schemaApi: SchemaApi;
+
+    constructor(public schemaId: string, public classId: string) {
+        this.schemaApi = new SchemaApi();
+    }
+
+    async fetchSelectionOptions() {
+        let slots = await (await this.schemaApi.getRelationsBySchemaAndClassRaw({schemaId: this.schemaId, classId: this.classId, ...entityGenerationSettings})).value();
+        return slots.map(slot => {
+            return {
+                title: slot.name,
+                value: slot,
+                props: {}
+            }
+        })
+    }
+
+    async fetchSelectionTitles() {
+        let slots = await (await this.schemaApi.getRelationsBySchemaAndClassRaw({schemaId: this.schemaId, classId: this.classId, ...entityGenerationSettings})).value();
+        return slots.map(slot => slot.name)
+    }
+}
+
 export class EntityProvider {
     entityApi: EntityApi;
 

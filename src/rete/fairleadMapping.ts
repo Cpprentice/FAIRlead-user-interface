@@ -27,20 +27,22 @@ import { Classic as FairLeadClassicUiPreset } from '../fairlead/ui-presets'
 import { Classic as FairLeadClassicLogicPreset } from '../fairlead/logic-presets'
 import vuetify from '@/plugins/vuetify';
 import { createApp } from 'vue';
-import { EntityNode, FairLeadNodeOptions, GetSchemaNode, SchemaNode, FairLeadNode, GetSlotsNode, GetClassesNode } from '@/fairlead/logic-presets/classic/nodes';
+import { EntityNode, FairLeadNodeOptions, GetSchemaNode, SchemaNode, FairLeadNode, GetSlotsNode, GetClassesNode, GetAttributesNode, GetRelationsNode } from '@/fairlead/logic-presets/classic/nodes';
 import { EntityProvider, SchemaProvider } from '@/providers/schema_api';
 import { ImportExportInterface, importExportProvider } from '@/providers/import_export_provider';
 import { LockedSocketPlugin } from '@/fairlead/rete-plugins/LockedSocketPlugin';
 // import { CorrectionApi, Entity } from 'schema_api';
 
 // type Node = TextNode | FileNode | DataSourceNode | EntityNode | SchemaNode<AreaPlugin<any>>;
-type Node = EntityNode | SchemaNode | GetClassesNode | GetSchemaNode | GetSlotsNode;
+type Node = EntityNode | SchemaNode | GetClassesNode | GetSchemaNode | GetSlotsNode | GetAttributesNode | GetRelationsNode;
 type Conn =
   | Connection<EntityNode, EntityNode>
   | Connection<SchemaNode, EntityNode>
   | Connection<SchemaNode, GetClassesNode>
   | Connection<GetSchemaNode, GetClassesNode>
   | Connection<GetClassesNode, GetSlotsNode>
+  | Connection<GetClassesNode, GetAttributesNode>
+  | Connection<GetClassesNode, GetRelationsNode>
 type Schemes = GetSchemes<Node, Conn>;
 
 class Connection<A extends Node, B extends Node> extends Classic.Connection<
@@ -116,7 +118,11 @@ export async function createEditor(container: HTMLElement, mappingName: string, 
       ['GetTargetSchema', () => new GetSchemaNode(fairleadOptions, "Target")],
       ['GetSourceClasses', () => new GetClassesNode(fairleadOptions, "Source")],
       ['GetTargetClasses', () => new GetClassesNode(fairleadOptions, "Target")],
-      ['GetSlots', () => new GetSlotsNode(fairleadOptions)]
+      ['GetSourceAttributes', () => new GetAttributesNode(fairleadOptions, "Source")],
+      ['GetTargetAttributes', () => new GetAttributesNode(fairleadOptions, "Target")],
+      ['GetSourceRelations', () => new GetRelationsNode(fairleadOptions, "Source")],
+      ['GetTargetRelations', () => new GetRelationsNode(fairleadOptions, "Target")],
+      // ['GetSlots', () => new GetSlotsNode(fairleadOptions)]
     ]),
   });
   const minimap = new MinimapPlugin<Schemes>();
@@ -345,7 +351,21 @@ export async function createEditor(container: HTMLElement, mappingName: string, 
     for (let i = 0; i < nodes.length; ++i) {
       nodeData[i]['position'] = area.nodeViews.get(nodes[i].id)?.position ?? {x: 0, y: 0}
     }
-    return JSON.stringify(nodeData, null, 4);
+    const connections = editor.getConnections();
+    const connectionData = connections.map(x => {
+      return {
+        "id": x.id,
+        "source": x.source,
+        "sourceOutput": x.sourceOutput,
+        "target": x.target,
+        "targetInput": x.targetInput
+      }
+    })
+
+    return JSON.stringify({
+      "nodes": nodeData,
+      "connections": connectionData
+    }, null, 4);
   }
 
   async function performImport(jsonData: string): Promise<void> {

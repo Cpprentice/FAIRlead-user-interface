@@ -27,6 +27,8 @@
             </template>
             Download as <a href="https://openenergyplatform.org/about/" class="text-primary font-weight-medium">OEMetadata</a>
         </v-tooltip>
+    </div>
+    <div v-show="showMappingExport">
         <v-btn icon @click.stop="performExport()"><v-icon>mdi-export-variant</v-icon></v-btn>
     </div>
 </template>
@@ -41,6 +43,10 @@ const route = useRoute();
 const showDownloadButtons = computed(() => {
     return route.params.schemaId !== undefined
 });
+
+const showMappingExport = computed(() => {
+    return route.name == 'mapping'
+})
 
 function downloadBlob(blob: Blob, fileName: string) {
     const url = URL.createObjectURL(blob);

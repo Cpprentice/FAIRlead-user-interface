@@ -3,7 +3,7 @@ import { AreaPlugin } from 'rete-area-plugin';
 import { DataflowNode } from 'rete-engine';
 import { FairLeadSelectControl, FairLeadTextControl, FairLeadDividerControl, FairLeadControl, SelectOption, SelectionProvider, ExtendedSelectionProvider, ExtendedSelectionOption, FairLeadPreparedSelectControl, ValueType, FairLeadPreparedMultipleSelectControl } from './controls';
 import { ClassDefinitionView, CorrectionApi, Entity, Schema, SchemaApi, SlotDefinitionView } from 'schema_api';
-import { ClassProvider, EntityProvider, ExtendedSchemaProvider, SchemaClassProvider, SchemaEntityProvider, SchemaProvider, SchemaSlotProvider } from '@/providers/schema_api';
+import { ClassProvider, EntityProvider, ExtendedSchemaProvider, SchemaAttributeProvider, SchemaClassProvider, SchemaEntityProvider, SchemaProvider, SchemaRelationProvider, SchemaSlotProvider } from '@/providers/schema_api';
 import { attributeSocket, classSocket, createAttributeSocket, createClassSocket, createSchemaSocket, createSlotSocket, createStreamSocket, FairLeadSocket, MappingSocketKind, schemaSocket, slotSocket, socketFactory, SocketType, streamSocket } from './sockets';
 import { FairleadAnnotationOutput, FairLeadOutput } from './outputs';
 import { reteSettings } from '@/providers/rete_settings_provider';
@@ -131,6 +131,12 @@ export abstract class FairLeadNode extends ReteTypes.Node {
           
         for (let outputKey of outputNames) {
             this.removeOutput(outputKey);
+        }
+    }
+
+    deleteControls(controlNames: string[]) {
+        for (let controlKey of controlNames) {
+            this.removeControl(controlKey);
         }
     }
 
@@ -364,6 +370,187 @@ export class GetSlotsNode extends PrerequisiteInputNode<SlotDefinitionView> impl
         return {}
     }
 }
+
+
+export class GetAttributesNode extends PrerequisiteInputNode<SlotDefinitionView> implements DataflowNode {
+    nodeType = 'GetAttributes'
+
+    constructor(options: FairLeadNodeOptions, public kind: MappingSocketKind) {
+        super(`Get${kind}Attributes`, options, "class", () => socketFactory(kind, SocketType.Class), () => socketFactory(kind, SocketType.Attribute));
+    }
+
+    createProvider(payload: any): ExtendedSelectionProvider<SlotDefinitionView> {
+        return new SchemaAttributeProvider(this.metadata["schema"], this.metadata["class"]);
+    }
+
+    data(inputs: Record<string, any>): Promise<Record<string, any>> | Record<string, any> {
+        return {}
+    }
+}
+
+
+export class GetRelationsNode extends PrerequisiteInputNode<SlotDefinitionView> implements DataflowNode {
+    nodeType = 'GetRelations'
+
+    constructor(options: FairLeadNodeOptions, public kind: MappingSocketKind) {
+        super(`Get${kind}Relations`, options, "class", () => socketFactory(kind, SocketType.Class), () => socketFactory(kind, SocketType.Relation));
+    }
+
+    createProvider(payload: any): ExtendedSelectionProvider<SlotDefinitionView> {
+        return new SchemaRelationProvider(this.metadata["schema"], this.metadata["class"]);
+    }
+
+    data(inputs: Record<string, any>): Promise<Record<string, any>> | Record<string, any> {
+        return {}
+    }
+}
+
+
+export class MappingAssignmentNode extends FairLeadNode implements DataflowNode {
+    nodeType = "MappingAssignment"
+
+    constructor(options: FairLeadNodeOptions) {
+        super("MappingAssignment", options)
+
+        //this.addInput()
+    }
+
+    data(inputs: Record<string, any>): Promise<Record<string, any>> | Record<string, any> {
+        return {}
+    }
+}
+
+
+export class GetInstancesNode extends FairLeadNode implements DataflowNode {
+    nodeType = "GetInstances"
+
+    constructor(options: FairLeadNodeOptions) {
+        super("GetInstances", options)
+        this.addInput("class", new FairLeadInput(socketFactory("Source", SocketType.Class)));
+        this.addOutput("instances", new FairLeadOutput(socketFactory("Source", SocketType.InstanceStream)))
+
+    }
+
+    data(inputs: Record<string, any>): Promise<Record<string, any>> | Record<string, any> {
+        return {}
+    }
+}
+
+
+export class ConstructTargetInstancesNode extends FairLeadNode implements DataflowNode {
+    nodeType = "ConstructTargetInstances"
+    idPattern: string = ""
+
+    constructor(options: FairLeadNodeOptions) {
+        super("ConstructTargetInstances", options)
+
+        this.addInput("source", new FairLeadInput(socketFactory("Source", SocketType.InstanceStream)))
+        this.addInput("targetClass", new FairLeadInput(socketFactory("Target", SocketType.Class)))
+
+        this.addControl("idFactory", new FairLeadTextControl({label: "ID Construction Pattern", change: (value => {
+            this.idPattern = value || "";
+        })}))
+
+        this.addOutput("target", new FairLeadOutput(socketFactory("Target", SocketType.InstanceStream)))
+    }
+
+    data(inputs: Record<string, any>): Promise<Record<string, any>> | Record<string, any> {
+        return {}
+    }
+}
+
+
+export class IsRelationTargetFilterNode extends FairLeadNode implements DataflowNode {
+    nodeType = "IsRelationTargetFilter"
+
+    constructor(options: FairLeadNodeOptions) {
+        super("IsRelationTargetFilter", options)
+
+        this.addInput("instances", new FairLeadInput(socketFactory("Source", SocketType.InstanceStream), "instances"))
+        this.addInput("relation", new FairLeadInput(socketFactory("Source", SocketType.Relation), "relation"))
+        this.addOutput("instances", new FairLeadOutput(socketFactory("Source", SocketType.InstanceStream), "instances"))
+    }
+
+    data(inputs: Record<string, any>): Promise<Record<string, any>> | Record<string, any> {
+        return {}
+    }
+}
+
+
+export class SyntheticEntityNode extends FairLeadNode implements DataflowNode {
+    nodeType = "SyntheticEntity"
+
+    attributeProvider?: SchemaAttributeProvider
+    relationProvider?: SchemaRelationProvider
+
+    constructor(options: FairLeadNodeOptions) {
+        super("SyntheticEntity", options)
+
+        this.addInput("class", new FairLeadInput(socketFactory("Target", SocketType.Class)))
+
+        this.addCustomEvent("input/connectioncreated", this.onInputConnectionCreated.bind(this))
+
+        this.addCustomEvent("input/connectionremoved", this.onInputConnectionRemoved.bind(this))
+
+        this.addControl("attributes", new FairLeadPreparedMultipleSelectControl(new SchemaAttributeProvider()))
+    }
+
+    data(inputs: Record<string, any>): Promise<Record<string, any>> | Record<string, any> {
+        return {}
+    }
+
+    selectAttribute(options?: ExtendedSelectionOption<SlotDefinitionView>[]) {
+        if (options === undefined) {
+            for (let controlKey of Object.keys(this.controls)) {
+                if (controlKey == "attributes" || controlKey == "relations") continue
+                this.removeControl(controlKey);
+            }
+            return;
+        }
+        
+        let labelsToKeep = options.map(x => x.title);
+        let outputKeysToDelete = Object.keys(this.outputs).filter(x => !labelsToKeep.includes(x))
+        let outputKeysToAdd = labelsToKeep.filter(x => !Object.keys(this.outputs).includes(x))
+        this.deleteOutputs(outputKeysToDelete)
+        // this.subLabels = this.subLabels.slice(0, this.depth);
+        // if (option) {
+        //     this.addOutput(option.label, new ReteTypes.Output(this.outputSocket, option.label))
+        //     this.subLabels.push(option.label)
+        // }
+        for (let option of options) {
+            if (outputKeysToAdd.includes(option.title)) {
+                this.addOutput(option.title, new FairLeadOutput(this.outputSocketFactory(), option.title))
+            }
+        }
+
+        (this.inputs[this.prerequisiteSlotName] as FairLeadInput).locked = Object.keys(this.outputs).length > 0;
+
+        this.options.updateUiComponent('node', this.id)
+    }
+
+    onInputConnectionCreated(payload: any) {
+        
+        const helper: Record<string, string> = {}
+        helper["class"] = payload.sourceNode.outputs[payload.outputName].label;
+        this.metadata = {...payload.sourceNode.metadata, ...helper}
+        this.attributeProvider = new SchemaAttributeProvider(this.metadata["schema"], this.metadata["class"]);
+        this.relationProvider = new SchemaRelationProvider(this.metadata["schema"], this.metadata["class"]);
+        
+        this.addControl('class_attributes', new FairLeadPreparedMultipleSelectControl(this.attributeProvider, { change: this.selectItem.bind(this), label: 'Make choice' }))
+        this.options.updateUiComponent("node", this.id);
+        // this.options.updateUiComponent("control", this.controls["class"]?.id ?? '')
+    }
+
+    onInputConnectionRemoved(payload: any) {
+        this.selectProvider = undefined;
+        this.removeControl("select")
+        this.deleteOutputs(Object.keys(this.outputs));
+        this.subLabels = [];
+        this.metadata = {};
+        this.options.updateUiComponent("node", this.id);
+    }
+}
+
 
 export class EntityNode extends FairLeadNode implements DataflowNode {
     nodeType = 'Entity'
